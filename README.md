@@ -12,6 +12,8 @@ A local Streamlit prototype demonstrating how a support team could classify inco
 - Generate a response draft in the customer's language, with conservative wording when facts are missing.
 - Edit drafts and explicitly mark human review status.
 - Session dashboard and recent processing history.
+- Preserve edits to selected sample emails and select history records by unique ID.
+- Test the configured OpenAI or NVIDIA API connection from the sidebar; optionally run a selected sample through live AI.
 - Clearly labelled prepared-sample and rule-based demo modes when no API key is configured.
 
 ## Technology
@@ -70,16 +72,16 @@ Copy `.env.example` to `.env`. For a no-cost local demonstration, leave `OPENAI_
 For live AI analysis, add an API key to `.env`:
 
 ```dotenv
-OPENAI_API_KEY=your_api_key_here
+OPENAI_API_KEY=
 OPENAI_MODEL=gpt-4o-mini
 # Optional: select NVIDIA in the app sidebar to use this provider
-NVIDIA_API_KEY=your_nvidia_api_key_here
+NVIDIA_API_KEY=
 NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
 NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
 APP_ENVIRONMENT=demo
 ```
 
-Keep `.env` private; it is excluded by `.gitignore`. The API keys are used only by the backend and are never displayed in the interface or written to application logs. Select **OpenAI** or **NVIDIA** in the sidebar. NVIDIA uses its OpenAI-compatible API endpoint; create a key through NVIDIA Build and configure `NVIDIA_API_KEY`. `NVIDIA_MODEL` and `NVIDIA_BASE_URL` can be changed for models and endpoints available to your NVIDIA account. Live processing calls the selected provider for structured analysis and a separate response draft. Provider usage is billed according to that provider's current model pricing and account terms. Check current pricing before enabling live calls. No API spend is incurred by the prepared demo mode.
+Keep `.env` private; it is excluded by `.gitignore`. The API keys are used only by the backend and are never displayed in the interface or written to application logs. Select **OpenAI** or **NVIDIA** in the sidebar and use **Test provider connection** for a minimal live request. NVIDIA uses its OpenAI-compatible API endpoint; create a key through NVIDIA Build and configure `NVIDIA_API_KEY`. `NVIDIA_MODEL` and `NVIDIA_BASE_URL` can be changed for models and endpoints available to your NVIDIA account. Live processing calls the selected provider for structured analysis and a separate response draft. Provider usage is billed according to that provider's current model pricing and account terms. Check current pricing before enabling live calls. No API spend is incurred by the prepared demo mode.
 
 ## Run the application
 
@@ -87,7 +89,25 @@ Keep `.env` private; it is excluded by `.gitignore`. The API keys are used only 
 streamlit run app.py
 ```
 
-Streamlit prints a local URL (normally `http://localhost:8501`). Open it in your browser. Select **Email Analyzer**, choose one of the six samples, and click **Analyze email**. The output shows the mode used. Review and edit the draft before marking it reviewed.
+Streamlit prints a local URL (normally `http://localhost:8501`). Open it in your browser. Select **Email Analyzer**, choose one of the six samples, and edit the incoming email if desired. The edit is retained until you choose another sample or clear the analyzer. Click **Analyze email** to use the prepared demo result, or select **Use live AI for the selected sample** to send the edited message to the selected provider. The output shows the mode used. Review and edit the draft before marking it reviewed.
+
+## Deploy on Streamlit Community Cloud
+
+1. Push this repository to GitHub and sign in to [Streamlit Community Cloud](https://share.streamlit.io/).
+2. Choose **Create app**, select this GitHub repository, branch `main`, and main file path `app.py`.
+3. In the app's **Advanced settings → Secrets**, add the provider key you intend to use. For NVIDIA:
+
+   ```toml
+   NVIDIA_API_KEY = "your-nvidia-api-key"
+   NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
+   NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
+   APP_ENVIRONMENT = "demo"
+   ```
+
+   Or use `OPENAI_API_KEY` and optionally `OPENAI_MODEL` for OpenAI. Do not commit API keys or a local `.env` file. The app reads Streamlit Cloud Secrets and local environment variables, with environment variables taking precedence.
+4. Deploy the app, then use **Test provider connection** in the sidebar before enabling live AI. Prepared sample scenarios work without an API key.
+
+Use fictional customer information for demonstrations. A public Streamlit app is not an authenticated production support system; configure access controls before sharing it with a wider audience.
 
 ## Run tests
 
@@ -95,13 +115,13 @@ Streamlit prints a local URL (normally `http://localhost:8501`). Open it in your
 python -m pytest -q
 ```
 
-The tests cover model validation, missing customer data, invalid and empty input, sample availability and expected classifications, and session history metrics.
+The tests cover all six scenario outcomes, model validation, missing customer data, invalid and empty input, both provider configurations, mocked live connection checks, API connection/410 error handling, and session history metrics. The sidebar connection test makes a real provider request when you click it; automated tests do not require API keys.
 
 ## Demo mode and live AI
 
 - **Prepared sample demo:** Selecting a supplied scenario uses its prepared expected response and a rule-based extraction of the sample. It is labelled as prepared demo output, not live AI.
 - **Rule-based custom demo:** With no API key, a pasted email is categorized using simple keyword rules. This is a functional fallback, not an AI model; its limitations should be explained during a client presentation.
-- **Live AI:** With the selected provider's configured API key, custom messages are sent to its configured model for structured analysis and draft generation. OpenAI and NVIDIA are supported. Output still requires human verification. Provider/network/validation errors are shown without silently switching to demo results.
+- **Live AI:** With the selected provider's configured API key, custom messages are sent to its configured model for structured analysis and draft generation. For a selected sample, enable **Use live AI for the selected sample**. OpenAI and NVIDIA are supported. Output still requires human verification. Provider/network/validation errors are shown without silently switching to demo results.
 
 ## Security and privacy boundaries
 

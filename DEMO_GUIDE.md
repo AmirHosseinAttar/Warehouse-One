@@ -3,12 +3,19 @@
 ## Suggested 7–10 minute walkthrough
 
 1. **Business problem (1 minute).** Support teams receive repetitive order, delivery, return, refund, complaint, and product questions. Manually reading, categorizing, and preparing a first reply takes employee attention away from complex cases. This prototype explores assistance with those preparation steps.
-2. **Proposed workflow (1 minute).** Open Email Analyzer and select a fictional sample. Explain that the sample data is synthetic and that the app has no connection to Warehouse One systems.
+2. **Proposed workflow (1 minute).** Open Email Analyzer and select a fictional sample. Edit the incoming email to demonstrate that sample selection does not overwrite the user's changes. Explain that the sample data is synthetic and that the app has no connection to Warehouse One systems.
 3. **Classification and extraction (2 minutes).** Analyze the delayed German order example. Show the category, language, urgency, customer identity, order reference, issue summary, and suggested human action. Point out that missing information is shown as unavailable.
 4. **Draft generation (2 minutes).** Show the German response draft, edit a sentence, and explain that the wording avoids claiming that an order has been checked or a delivery date confirmed. Repeat with the English return or refund example to show bilingual handling.
 5. **Human review (1 minute).** Show the review reminder and approval checkbox. Explain that the employee remains responsible for checking facts, policies, and the final communication. The prototype cannot send email.
 6. **Operational view (1 minute).** Return to Dashboard and Email History. Explain that the counters are computed from the current session's processed examples and reset with the session.
 7. **Pilot discussion (1–2 minutes).** Describe the integrations and governance decisions that would be scoped before a real pilot.
+
+## Optional live-provider demonstration
+
+- In the sidebar, choose **OpenAI** or **NVIDIA** and click **Test provider connection**. This sends a minimal live request and may incur a small provider charge.
+- The current demo environment has a configured NVIDIA key; configure `OPENAI_API_KEY` in `.env` before demonstrating OpenAI connectivity.
+- To analyze a prepared scenario with the selected live provider, enable **Use live AI for the selected sample** before clicking **Analyze email**. Otherwise the six samples use deterministic prepared demo outcomes.
+- If a provider key is unavailable or the API returns an error, explain the displayed error and continue with prepared demo mode. Never describe a prepared result as live AI output.
 
 ## Six prepared scenarios
 

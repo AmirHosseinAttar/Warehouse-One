@@ -66,6 +66,44 @@ def _provider_request_options(provider: str) -> dict:
     return {}
 
 
+def test_provider_connection(provider: str = "OpenAI") -> str:
+    """Make a minimal live request to verify the selected provider credentials and endpoint."""
+    api_key, model, base_url = _provider_config(provider)
+    if not api_key:
+        key_name = "NVIDIA_API_KEY" if provider == "NVIDIA" else "OPENAI_API_KEY"
+        raise AIProcessingError(f"{key_name} is not configured in your .env file.")
+    options = {"api_key": api_key, "timeout": 20.0, "max_retries": 0}
+    if base_url:
+        options["base_url"] = base_url
+    try:
+        client = OpenAI(**options)
+        response = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": "Reply with OK only."}],
+            max_tokens=8,
+            temperature=0,
+            **_provider_request_options(provider),
+        )
+        if not response.choices or not response.choices[0].message.content:
+            raise AIProcessingError("The provider responded, but returned no message content.")
+        return f"Connection successful · {provider} · {model}"
+    except AuthenticationError:
+        key_name = "NVIDIA_API_KEY" if provider == "NVIDIA" else "OPENAI_API_KEY"
+        raise AIProcessingError(f"The {provider} API key was rejected. Check {key_name} in your .env file.") from None
+    except RateLimitError:
+        raise AIProcessingError("The AI service is rate limited or the account has insufficient quota. Check provider limits and try again.") from None
+    except APIConnectionError:
+        raise AIProcessingError("Could not connect to the AI service. Check the network and provider endpoint, then try again.") from None
+    except APIStatusError as exc:
+        logger.warning("Provider connection test returned status %s", exc.status_code)
+        if provider == "NVIDIA" and exc.status_code == 410:
+            raise AIProcessingError(f"The NVIDIA model '{model}' is unavailable (HTTP 410). Update NVIDIA_MODEL in .env.") from None
+        raise AIProcessingError(f"The {provider} API returned HTTP {exc.status_code}. Check the model, endpoint, and account access.") from None
+    except Exception as exc:
+        logger.error("Unexpected provider connection failure (%s)", type(exc).__name__)
+        raise AIProcessingError("An unexpected error occurred while testing the provider connection. Please try again.") from None
+
+
 def _generate_live_draft(client: OpenAI, email: str, analysis: EmailAnalysis, model: str,
                          provider_options: dict | None = None) -> str:
     completion = client.chat.completions.create(

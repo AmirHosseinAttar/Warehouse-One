@@ -4,7 +4,7 @@ import logging
 
 import streamlit as st
 
-from ai_engine import AIProcessingError, process_custom_email_demo, process_email
+from ai_engine import AIProcessingError, process_custom_email_demo, process_email, test_provider_connection
 from email_samples import SAMPLES, get_sample
 from email_classifier import classify_email_demo
 from history import add_record, dashboard_metrics
@@ -39,8 +39,12 @@ if "history" not in st.session_state:
     st.session_state.history = []
 if "current_record" not in st.session_state:
     st.session_state.current_record = None
-if "email_text" not in st.session_state:
-    st.session_state.email_text = ""
+if "email_text_value" not in st.session_state:
+    st.session_state.email_text_value = ""
+st.session_state.email_text = st.session_state.email_text_value
+if "sample_choice_value" not in st.session_state:
+    st.session_state.sample_choice_value = "— Choose a sample —"
+st.session_state.sample_choice = st.session_state.sample_choice_value
 
 history: list[ProcessedEmail] = st.session_state.history
 
@@ -57,6 +61,12 @@ with st.sidebar:
     st.write("**Live AI ready**" if provider_key else "**Demo mode · API key missing**")
     if not provider_key:
         st.caption(f"Configure {'NVIDIA_API_KEY' if provider == 'NVIDIA' else 'OPENAI_API_KEY'} in your .env file to enable live processing.")
+    if st.button("Test provider connection", disabled=not provider_key, use_container_width=True):
+        with st.spinner(f"Testing {provider} connection…"):
+            try:
+                st.success(test_provider_connection(provider))
+            except AIProcessingError as exc:
+                st.error(str(exc))
     st.caption("No email is ever sent. All replies require human review.")
 
 st.markdown("<div class='hero'><div class='eyebrow' style='color:#a9c8ff'>CUSTOMER OPERATIONS · PROTOTYPE</div><h1>AI Customer Support Assistant</h1><p>Turn incoming customer emails into structured insights and review-ready response drafts.</p></div>", unsafe_allow_html=True)
@@ -69,13 +79,30 @@ def metric(label: str, value: int, note: str) -> None:
 def open_history_record(record_id: str) -> None:
     st.session_state.current_record = record_id
     st.session_state.history_target = record_id
+    st.session_state.history_selected_id = record_id
     st.session_state.navigation_page = "Email History"
 
 
 def clear_analyzer() -> None:
     st.session_state.email_text = ""
+    st.session_state.email_text_value = ""
     st.session_state.sample_choice = "— Choose a sample —"
+    st.session_state.sample_choice_value = "— Choose a sample —"
     st.session_state.current_record = None
+
+
+def save_email_text() -> None:
+    """Keep the editable email outside the lifecycle of the page's widget."""
+    st.session_state.email_text_value = st.session_state.email_text
+
+
+def load_selected_sample() -> None:
+    """Load a sample only when the selection changes, preserving later edits."""
+    selected_label = st.session_state.get("sample_choice", "— Choose a sample —")
+    st.session_state.sample_choice_value = selected_label
+    selected_key = next((s.key for s in SAMPLES if f"{s.title} · {s.language}" == selected_label), None)
+    st.session_state.email_text = get_sample(selected_key).email if selected_key else ""
+    st.session_state.email_text_value = st.session_state.email_text
 
 
 def show_record(record: ProcessedEmail) -> None:
@@ -140,13 +167,13 @@ elif page == "Email Analyzer":
     st.caption("Use a prepared fictional scenario or paste an email. Sample results are labelled as demo data.")
     sample_options = {"— Choose a sample —": None}
     sample_options.update({f"{s.title} · {s.language}": s.key for s in SAMPLES})
-    selected_label = st.selectbox("Demonstration email", list(sample_options.keys()), key="sample_choice")
+    selected_label = st.selectbox("Demonstration email", list(sample_options.keys()), key="sample_choice",
+                                  on_change=load_selected_sample)
     selected_key = sample_options[selected_label]
-    if selected_key:
-        sample = get_sample(selected_key)
-        st.session_state.email_text = sample.email
-    email_text = st.text_area("Incoming customer email", key="email_text", height=190,
+    email_text = st.text_area("Incoming customer email", key="email_text", on_change=save_email_text, height=190,
                               placeholder="Paste the full customer email here…")
+    live_sample = st.checkbox("Use live AI for the selected sample", value=False,
+                              help="When enabled, the selected provider analyzes the editable email instead of using the prepared demo result.") if selected_key else False
     b1, b2 = st.columns([1, 1])
     with b1:
         analyze = st.button("Analyze email", type="primary", use_container_width=True)
@@ -154,14 +181,14 @@ elif page == "Email Analyzer":
         st.button("Clear", use_container_width=True, on_click=clear_analyzer)
     if analyze:
         try:
-            if selected_key and email_text.strip() == get_sample(selected_key).email:
+            if selected_key and not live_sample and email_text.strip() == get_sample(selected_key).email:
                 # Prepared expected results are intentionally explicit and independently reviewable.
                 sample = get_sample(selected_key)
                 from models import EmailAnalysis, Category, Urgency, Language
                 analysis = classify_email_demo(email_text)
                 record = process_email(email_text, demo_sample_result=(analysis, sample.expected_response))
                 record.processing_mode = "Prepared sample demo · expected scenario result"
-            elif (settings.nvidia_api_key if provider == "NVIDIA" else settings.openai_api_key):
+            elif (not selected_key or live_sample) and (settings.nvidia_api_key if provider == "NVIDIA" else settings.openai_api_key):
                 record = process_email(email_text, provider=provider)
             else:
                 record = process_custom_email_demo(email_text)
@@ -181,11 +208,16 @@ elif page == "Email History":
     if not history:
         st.info("Your processed emails will appear here.")
     else:
-        labels = {f"{r.processed_at.astimezone().strftime('%H:%M:%S')} · {r.analysis.category.value} · {r.analysis.customer_name or 'Unknown'}": r.id for r in history}
+        record_ids = [r.id for r in history]
+        records_by_id = {r.id: r for r in history}
         target_id = st.session_state.pop("history_target", None)
-        target_index = next((i for i, value in enumerate(labels.values()) if value == target_id), 0)
-        chosen = st.selectbox("Select a processed email", list(labels.keys()), index=target_index)
-        record = next(r for r in history if r.id == labels[chosen])
+        target_index = record_ids.index(target_id) if target_id in records_by_id else 0
+        def history_label(record_id: str) -> str:
+            item = records_by_id[record_id]
+            return f"{item.processed_at.astimezone().strftime('%H:%M:%S')} · {item.analysis.category.value} · {item.analysis.customer_name or 'Unknown'}"
+        chosen_id = st.selectbox("Select a processed email", record_ids, index=target_index,
+                                 format_func=history_label, key="history_selected_id")
+        record = records_by_id[chosen_id]
         with st.expander("Original customer email", expanded=False):
             st.text(record.original_email)
         show_record(record)
